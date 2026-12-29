@@ -56,60 +56,58 @@ COLORES_LOCALES = {
     "L5": "#936047",
 }
 
-st.markdown("""
-<style>
-.stApp {
-    background-color: #FBF5EA;
-    color: #35190F;
-}
-h1, h2, h3 {
-    color: #35190F !important;
-    font-family: Georgia, serif;
-}
-section[data-testid="stSidebar"] {
-    background-color: #F1E4D2;
-}
-div[data-testid="stMetric"] {
-    background: white;
-    border-top: 4px solid #C76A3B;
-    padding: 16px;
-    border-radius: 12px;
-}
-div[data-testid="stMetricValue"] {
-    color: #35190F;
-}
-</style>
-""", unsafe_allow_html=True)
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background-color: #FBF5EA;
+        color: #35190F;
+    }
+    h1, h2, h3 {
+        color: #35190F !important;
+        font-family: Georgia, serif;
+    }
+    section[data-testid="stSidebar"] {
+        background-color: #F1E4D2;
+    }
+    div[data-testid="stMetric"] {
+        background: white;
+        border-top: 4px solid #C76A3B;
+        padding: 16px;
+        border-radius: 12px;
+    }
+    div[data-testid="stMetricValue"] {
+        color: #35190F;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 def normalizar(valor):
     texto = unicodedata.normalize("NFKD", str(valor))
     return "".join(
-        c for c in texto
-        if not unicodedata.combining(c)
+        caracter for caracter in texto
+        if not unicodedata.combining(caracter)
     ).strip().lower()
 
 
 def calcular_nps_atributo(serie):
     respuestas = serie.dropna().map(normalizar)
-
-    validas = respuestas[
-        respuestas.isin([
-            "muy bueno", "bueno", "regular",
-            "malo", "muy malo"
-        ])
-    ]
+    opciones = (
+        "muy bueno", "bueno", "regular", "malo", "muy malo"
+    )
+    validas = respuestas[respuestas.isin(opciones)]
 
     if validas.empty:
         return None
 
     promotores = (validas == "muy bueno").sum()
-    detractores = validas.isin(["malo", "muy malo"]).sum()
+    detractores = validas.isin(("malo", "muy malo")).sum()
 
-    return round(
-        100 * (promotores - detractores) / len(validas),
-        1
-    )
+    resultado = 100 * (promotores - detractores) / len(validas)
+    return round(float(resultado), 1)
 
 
 def semaforo(valor):
@@ -152,7 +150,8 @@ def grafico_nps(tabla, altura=430):
         orientation="h",
         text="NPS",
         color_discrete_map=COLORES,
-        range_x=[-105, 105],
+        range_x=[0, 105] if (orden["NPS"] >= 0).all()
+        else [-105, 105],
     )
 
     fig.update_traces(
@@ -188,11 +187,16 @@ def insight_atributos(tabla, nombre_local):
     menor = tabla.loc[tabla["NPS"].idxmin()]
     criticos = tabla[tabla["NPS"] < 60]
 
+    nombre_mejor = mejor["Atributo"]
+    valor_mejor = float(mejor["NPS"])
+    nombre_menor = menor["Atributo"]
+    valor_menor = float(menor["NPS"])
+
     mensaje = (
         f"**{nombre_local}:** Fortaleza en "
-        f"{mejor['Atributo']} ({mejor['NPS'\]:.1f}). "
-        f"Prioridad en {menor['Atributo']} "
-        f"({menor['NPS'\]:.1f})."
+        f"{nombre_mejor} ({valor_mejor:.1f}). "
+        f"Prioridad en {nombre_menor} "
+        f"({valor_menor:.1f})."
     )
 
     if not criticos.empty:
@@ -202,16 +206,14 @@ def insight_atributos(tabla, nombre_local):
         )
 
     return mensaje
-    
-    def clasificar_comentario(valor):
+
+
+def clasificar_comentario(valor):
     texto = normalizar(valor)
 
     if texto in ("", "nan", "none"):
         return None
 
-    # Clasificacion preliminar por patrones.
-    # Una respuesta puede tener varios temas,
-    # pero aqui se asigna una categoria principal.
     reglas = [
         ("Queja", "Demora",
          ["mucha demora", "demasiada espera",
@@ -241,9 +243,20 @@ def insight_atributos(tabla, nombre_local):
           "todo muy bueno", "muy buena experiencia"]),
     ]
 
+    coincidencias = []
+
     for tipo, insight, palabras in reglas:
         if any(palabra in texto for palabra in palabras):
-            return tipo + " | " + insight
+            coincidencias.append((tipo, insight))
+
+    tipos = set(item[0] for item in coincidencias)
+
+    if "Queja" in tipos and "Felicitación" in tipos:
+        return "Mixto | Felicitación y queja"
+
+    if coincidencias:
+        tipo, insight = coincidencias[0]
+        return tipo + " | " + insight
 
     return "Por revisar | Otro comentario"
 
@@ -256,7 +269,7 @@ def cargar_encuestas():
 
 # ENCABEZADO
 
-st.caption("CALDOS DORIS  /  INTELIGENCIA COMERCIAL")
+st.caption("CALDOS DORIS / INTELIGENCIA COMERCIAL")
 st.title("La experiencia que nos distingue.")
 st.write(
     "Dashboard Ejecutivo Estratégico de Experiencia del Cliente"
@@ -277,40 +290,33 @@ if base.empty:
 
 base = base.copy()
 
-col_fecha = buscar_columna(
-    base, "hora de finalizacion"
-)
+col_fecha = buscar_columna(base, "hora de finalizacion")
 
 if col_fecha is None:
-    st.error(
-        "No se encontró la fecha de finalización."
-    )
+    st.error("No se encontró la fecha de finalización.")
     st.stop()
 
-# Se asume que la fecha exportada por Forms
-# corresponde a la fecha local de la encuesta.
 base["_fecha"] = pd.to_datetime(
     base[col_fecha],
     errors="coerce",
     dayfirst=True,
 ).dt.date
 
-hoy = datetime.now(
-    ZoneInfo("America/Lima")
-).date()
+hoy = datetime.now(ZoneInfo("America/Lima")).date()
 
 inicio_semana = hoy - timedelta(days=6)
 inicio_anterior = hoy - timedelta(days=13)
 fin_anterior = hoy - timedelta(days=7)
 
-# Conservar datos completos para indicadores
-# operativos de hoy y de la ultima semana.
+# Conservar la base completa para indicadores operativos.
+
 global_diario = (
     base.dropna(subset=["_fecha"])
     .groupby(["_fecha", "Local"])
     .size()
     .reset_index(name="Encuestas")
 )
+
 
 # FILTROS LATERALES
 
@@ -346,7 +352,8 @@ if local != "Todos los locales":
 if anio != "Todos los años":
     vista = vista[
         vista["_fecha"].map(
-            lambda f: pd.notna(f) and f.year == anio
+            lambda fecha: pd.notna(fecha)
+            and fecha.year == anio
         )
     ]
 
@@ -358,15 +365,16 @@ if mes != "Todos los meses":
 
     vista = vista[
         vista["_fecha"].map(
-            lambda f: pd.notna(f)
-            and f.month == numero_mes
+            lambda fecha: pd.notna(fecha)
+            and fecha.month == numero_mes
         )
     ]
 
 st.sidebar.caption(
     "Los indicadores de hoy y últimos 7 días "
-    "siempre usan las fechas actuales de Perú."
+    "usan las fechas actuales de Perú."
 )
+
 
 # RESUMEN EJECUTIVO
 
@@ -408,6 +416,7 @@ c3.metric(
 )
 c4.metric("Locales", len(LOCALES))
 
+
 # PARTICIPACION DIARIA Y SEMANAL
 
 st.markdown("## Participación de clientes")
@@ -436,9 +445,7 @@ fig_hoy = px.bar(
     category_orders={"Local": LOCALES},
 )
 
-fig_hoy.update_traces(
-    textposition="outside"
-)
+fig_hoy.update_traces(textposition="outside")
 
 fig_hoy.update_layout(
     paper_bgcolor=CREMA,
@@ -447,10 +454,7 @@ fig_hoy.update_layout(
     yaxis_title="Respuestas del día",
 )
 
-st.plotly_chart(
-    fig_hoy,
-    use_container_width=True
-)
+st.plotly_chart(fig_hoy, use_container_width=True)
 
 st.markdown("### Últimos 7 días por local")
 
@@ -498,10 +502,8 @@ fig_semana.update_layout(
     legend_title_text="Período",
 )
 
-st.plotly_chart(
-    fig_semana,
-    use_container_width=True
-)
+st.plotly_chart(fig_semana, use_container_width=True)
+
 
 # LECTURA ESTRATEGICA
 
@@ -534,8 +536,14 @@ if not caidas.empty:
         "Locales con descenso semanal: "
         + ", ".join(caidas["Local"].tolist())
     )
+else:
+    st.success(
+        "No se registran caídas frente a los "
+        "siete días anteriores."
+    )
 
-# NPS POR ATRIBUTO
+
+# NPS ADAPTADO POR ATRIBUTO
 
 st.divider()
 st.markdown("## NPS adaptado por atributo")
@@ -543,11 +551,11 @@ st.markdown("## NPS adaptado por atributo")
 st.caption(
     "Muy bueno = promotor; Bueno y Regular = pasivos; "
     "Malo y Muy malo = detractores. "
-    "Escala real de -100 a +100 puntos."
+    "Escala de -100 a +100 puntos."
 )
 
 st.markdown(
-    "🔴 Menos de 60 | 🟡 De 60 a menos de 80 | 🟢 80 o más"
+    "🔴 Menos de 60 | 🟡 60 a menos de 80 | 🟢 80 o más"
 )
 
 atributos = obtener_atributos(vista)
@@ -566,6 +574,7 @@ if not atributos.empty:
     )
 else:
     st.info("Sin atributos válidos para este período.")
+
 
 # SUBGRAFICOS POR LOCAL
 
@@ -595,10 +604,12 @@ for i, codigo in enumerate(LOCALES):
         else:
             st.info("Sin datos para este local.")
 
+
 # VOZ DEL CLIENTE
 
 st.divider()
 st.markdown("## Voz del cliente")
+
 st.caption(
     "Principales temas identificados en comentarios. "
     "Clasificación preliminar por reglas de texto."
@@ -654,6 +665,7 @@ if col_comentario is not None:
 else:
     st.info("No se encontró la columna de comentarios.")
 
+
 # RANKING DE MOZOS
 
 st.divider()
@@ -684,10 +696,12 @@ if not mozos.empty:
 else:
     st.info("Sin registros válidos de mozos.")
 
+
 # ANEXO EVOLUTIVO DIARIO
 
 st.divider()
 st.markdown("## Anexo · Evolución diaria")
+
 st.caption(
     "Cantidad de encuestas por fecha y local."
 )
@@ -717,6 +731,7 @@ if not global_diario.empty:
     )
 
 st.divider()
+
 st.caption(
     "CALDOS DORIS | Dashboard Ejecutivo Estratégico | "
     "Fuente: OneDrive personal"

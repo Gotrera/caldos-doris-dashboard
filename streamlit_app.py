@@ -202,9 +202,8 @@ def insight_atributos(tabla, nombre_local):
         )
 
     return mensaje
-
-
-def clasificar_comentario(valor):
+    
+    def clasificar_comentario(valor):
     texto = normalizar(valor)
 
     if texto in ("", "nan", "none"):

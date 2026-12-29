@@ -41,5 +41,6 @@ def nps_recomendacion(valores):
     promotores = (numeros >= 9).sum()
     detractores = (numeros <= 6).sum()
 
-    return round(
-        100 * (promotores - detractores) / len(numeros), 
+       return round(
+        100 * (promotores - detractores) / len(numeros), 1
+    )

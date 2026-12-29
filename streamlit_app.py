@@ -452,56 +452,29 @@ for i, codigo in enumerate(LOCALES):
 
     columnas[i].metric(codigo, cantidad)
 
-# NPS ADAPTADO POR ATRIBUTO
+# DIAGNOSTICO POR LOCAL
 
-st.divider()
-st.markdown("## NPS adaptado por atributo")
+st.markdown("### Diagnóstico de atributos por local")
 
-st.caption(
-    "Muy bueno = promotor; Bueno y Regular = pasivos; "
-    "Malo y Muy malo = detractores."
-)
-
-st.markdown(
-    "🔴 Menos de 60 | 🟡 60 a menos de 80 | 🟢 80 o más"
-)
-
-atributos = obtener_atributos(vista)
-
-if not atributos.empty:
-    st.plotly_chart(
-        grafico_atributos(atributos),
-        use_container_width=True
-    )
-
-    st.info(
-        lectura_atributos(atributos, "Resultado general")
-    )
-
-st.markdown("### Diagnóstico por local")
-
-columnas_locales = st.columns(2)
-
-for i, codigo in enumerate(LOCALES):
+for codigo in LOCALES:
     grupo = vista[vista["Local"] == codigo]
     tabla = obtener_atributos(grupo)
 
-    with columnas_locales[i % 2\]:
-        st.markdown("#### " + codigo)
+    st.markdown("#### Local " + codigo)
 
-        if not tabla.empty:
-            st.plotly_chart(
-                grafico_atributos(tabla, altura=350),
-                use_container_width=True,
-                key="grafico_" + codigo
-            )
+    if not tabla.empty:
+        st.plotly_chart(
+            grafico_atributos(tabla, altura=350),
+            use_container_width=True,
+            key="grafico_" + codigo
+        )
 
-            st.caption(
-                lectura_atributos(tabla, codigo)
-            )
-        else:
-            st.info("Sin datos para este local.")
-
+        st.caption(
+            lectura_atributos(tabla, codigo)
+        )
+    else:
+        st.info("Sin datos para este local.")
+        
 # VOZ DEL CLIENTE
 
 st.divider()

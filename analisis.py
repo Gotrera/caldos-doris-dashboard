@@ -151,7 +151,7 @@ def encuestados_por_dia(df):
 def clasificar_comentario(comentario):
     texto = normalizar(comentario)
 
-    if not texto or texto in ["nan", "none"\]:
+        if not texto or texto in ["nan", "none"\]: or texto in ["nan", "none"\]:
         return "Sin comentario"
 
     categorias = {

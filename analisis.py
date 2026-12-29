@@ -1,5 +1,3 @@
-
-import re
 import unicodedata
 import pandas as pd
 
@@ -28,7 +26,8 @@ def normalizar(texto):
 def buscar_columna(df, texto):
     objetivo = normalizar(texto)
     return next(
-        (c for c in df.columns if objetivo in normalizar(c)),
+        (columna for columna in df.columns
+         if objetivo in normalizar(columna)),
         None
     )
 
@@ -70,8 +69,10 @@ def nps_atributo(valores):
 
 def resumen_nps(df):
     columna = buscar_columna(df, "que tan probable")
+
     if columna is None:
         return None
+
     return nps_recomendacion(df[columna])
 
 
@@ -97,12 +98,16 @@ def ranking_mozos(df):
     columna = buscar_columna(df, "nombre del mesero")
 
     if columna is None:
-        return pd.DataFrame(columns=["Mozo", "Encuestas"])
+        return pd.DataFrame(
+            columns=["Mozo", "Encuestas"]
+        )
 
     nombres = df[columna].dropna().astype(str).str.strip()
     nombres = nombres[
         nombres.ne("") &
-        ~nombres.str.lower().isin(["nan", "none", "anonymous"])
+        ~nombres.str.lower().isin([
+            "nan", "none", "anonymous"
+        ])
     ]
 
     return (
@@ -113,8 +118,12 @@ def ranking_mozos(df):
 
 
 def encuestados_por_dia(df):
-    columna_fecha = buscar_columna(df, "hora de finalizacion")
-    columna_nps = buscar_columna(df, "que tan probable")
+    columna_fecha = buscar_columna(
+        df, "hora de finalizacion"
+    )
+    columna_nps = buscar_columna(
+        df, "que tan probable"
+    )
 
     if columna_fecha is None:
         return pd.DataFrame(
@@ -131,11 +140,13 @@ def encuestados_por_dia(df):
     datos = datos.dropna(subset=["Fecha"])
 
     resultados = []
+
     for fecha, grupo in datos.groupby("Fecha"):
         nps = (
             nps_recomendacion(grupo[columna_nps])
             if columna_nps is not None else None
         )
+
         resultados.append({
             "Fecha": fecha,
             "Encuestados": len(grupo),
@@ -156,23 +167,27 @@ def clasificar_comentario(comentario):
 
     categorias = {
         "Tiempo de espera": [
-            "demora", "demoro", "lento", "espera", "tardaron"
+            "demora", "demoro", "lento",
+            "espera", "tardaron"
         ],
         "Atencion y servicio": [
-            "atencion", "mozo", "mesero", "personal", "amabilidad"
+            "atencion", "mozo", "mesero",
+            "personal", "amabilidad"
         ],
         "Calidad de comida": [
-            "sabor", "caldo", "comida", "plato", "sazon"
+            "sabor", "caldo", "comida",
+            "plato", "sazon"
         ],
         "Limpieza y ambiente": [
-            "limpieza", "sucio", "ambiente", "ruido"
+            "limpieza", "sucio",
+            "ambiente", "ruido"
         ],
         "Precio y valor": [
             "precio", "caro", "costoso", "valor"
         ],
         "Felicitacion general": [
-            "excelente", "todo muy bueno", "muy rico",
-            "delicioso", "recomendado"
+            "excelente", "todo muy bueno",
+            "muy rico", "delicioso", "recomendado"
         ],
     }
 
@@ -194,7 +209,9 @@ def resumen_comentarios(df):
         )
 
     categorias = df[columna].map(clasificar_comentario)
-    categorias = categorias[categorias != "Sin comentario"]
+    categorias = categorias[
+        categorias != "Sin comentario"
+    ]
 
     return (
         categorias.value_counts()

@@ -38,6 +38,12 @@ ATRIBUTOS = [
 ]
 
 LOCALES = ["L1", "L3", "L4", "L5"]
+# Intervalo de actualizacion del dashboard
+ACTUALIZACION_SEGUNDOS = 3600
+
+@st.cache_data(ttl=ACTUALIZACION_SEGUNDOS)
+def preparar_datos(datos):
+    return datos.copy()
 
 def calcular_nps(valores):
     numeros = pd.to_numeric(valores, errors="coerce")

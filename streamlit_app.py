@@ -1,5 +1,4 @@
-
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 import re
 import unicodedata
@@ -214,11 +213,16 @@ def lectura_atributos(tabla, nombre):
     menor = tabla.loc[tabla["NPS"].idxmin()]
     criticos = tabla[tabla["NPS"] < 60]
 
+    nombre_mejor = mejor["Atributo"]
+    valor_mejor = float(mejor["NPS"])
+    nombre_menor = menor["Atributo"]
+    valor_menor = float(menor["NPS"])
+
     return (
-        f"{nombre}: fortaleza en {mejor['Atributo']} "
-        f"({float(mejor['NPS']):.1f}). "
-        f"Prioridad en {menor['Atributo']} "
-        f"({float(menor['NPS']):.1f}). "
+        f"{nombre}: fortaleza en {nombre_mejor} "
+        f"({valor_mejor:.1f}). "
+        f"Prioridad en {nombre_menor} "
+        f"({valor_menor:.1f}). "
         f"{len(criticos)} atributos por debajo de 60."
     )
 
@@ -477,44 +481,37 @@ if nps_locales:
     st.plotly_chart(fig_nps, use_container_width=True)
 
 
-# PARTICIPACION DE HOY
+# PARTICIPACION DE HOY POR LOCAL Y TURNO
 
-st.markdown("## Encuestados de hoy por local")
+st.markdown("## Encuestados de hoy por local y turno")
 
 base_hoy = base[base["_fecha_operativa"] == hoy]
 
 columnas = st.columns(4)
 
-for i, codigo in enumerate(LOCALES):
-    cantidad = len(
-        base_hoy[base_hoy["Local"] == codigo]
-    )
-    columnas[i].metric(codigo, cantidad)
+for columna, codigo in zip(columnas, LOCALES):
+    datos_local = base_hoy[base_hoy["Local"] == codigo]
 
-st.markdown("### Respuestas de hoy por turno")
+    with columna:
+        st.markdown("#### " + codigo)
 
-turnos_hoy = (
-    base_hoy.groupby(["Local", "Turno"])
-    .size()
-    .reset_index(name="Encuestas")
+        if codigo in ("L1", "L5"):
+            manana = int((datos_local["Turno"] == "Mañana").sum())
+            noche = int((datos_local["Turno"] == "Noche").sum())
+
+            st.metric("Mañana", manana)
+            st.metric("Noche", noche)
+            st.caption(
+                "Total de turnos: " + str(manana + noche)
+            )
+        else:
+            st.metric("Total diario", len(datos_local))
+
+st.caption(
+    "L1 y L5: mañana de 08:00 a 13:30; "
+    "noche de 18:00 a 01:00 del día siguiente. "
+    "L3 y L4: total diario."
 )
-
-if not turnos_hoy.empty:
-    fig_turnos = px.bar(
-        turnos_hoy,
-        x="Local",
-        y="Encuestas",
-        color="Turno",
-        barmode="group",
-        text="Encuestas",
-    )
-    fig_turnos.update_layout(
-        paper_bgcolor=CREMA,
-        plot_bgcolor=CREMA,
-    )
-    st.plotly_chart(fig_turnos, use_container_width=True)
-else:
-    st.info("Todavía no hay respuestas registradas hoy.")
 
 
 # NPS ADAPTADO POR ATRIBUTO

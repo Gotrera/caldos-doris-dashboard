@@ -1,8 +1,9 @@
 
-import streamlit as st
+import unicodedata
+
 import pandas as pd
 import plotly.express as px
-import unicodedata
+import streamlit as st
 
 from autenticacion import obtener_token
 from onedrive import consolidar_encuestas
@@ -15,7 +16,7 @@ from analisis import (
 )
 
 st.set_page_config(
-    page_title="Caldos Doris | Experiencia del Cliente",
+    page_title="Caldos Doris | Dashboard Ejecutivo",
     page_icon="🍲",
     layout="wide",
 )
@@ -24,7 +25,6 @@ MARRON = "#35190F"
 CHOCOLATE = "#512918"
 TERRACOTA = "#C76A3B"
 CREMA = "#FBF5EA"
-DORADO = "#D7A16B"
 
 LOCALES = ["L1", "L3", "L4", "L5"]
 
@@ -39,6 +39,12 @@ ATRIBUTOS = {
     "Rapidez": "Rapidez en la atención",
 }
 
+COLORES_ESTADO = {
+    "Rojo": "#DC2626",
+    "Amarillo": "#EAB308",
+    "Verde": "#16A34A",
+}
+
 st.markdown(
     """
     <style>
@@ -51,7 +57,7 @@ st.markdown(
         font-family: Georgia, serif;
     }
     div[data-testid="stMetric"] {
-        background-color: #FFFFFF;
+        background: white;
         border-top: 4px solid #C76A3B;
         padding: 18px;
         border-radius: 12px;
@@ -71,7 +77,9 @@ st.markdown(
 def normalizar(texto):
     texto = unicodedata.normalize("NFKD", str(texto))
     return "".join(
-        c for c in texto if not unicodedata.combining(c)
+        caracter
+        for caracter in texto
+        if not unicodedata.combining(caracter)
     ).strip().lower()
 
 
@@ -83,8 +91,9 @@ def puntuacion_atributo(valores):
         "malo": 25,
         "muy malo": 0,
     }
+
     puntuaciones = valores.dropna().map(
-        lambda x: escala.get(normalizar(x))
+        lambda valor: escala.get(normalizar(valor))
     ).dropna()
 
     if puntuaciones.empty:
@@ -93,19 +102,33 @@ def puntuacion_atributo(valores):
     return round(float(puntuaciones.mean()), 1)
 
 
+def estado_semaforo(valor):
+    if valor < 60:
+        return "Rojo"
+    if valor < 80:
+        return "Amarillo"
+    return "Verde"
+
+
 def tabla_atributos(datos):
     filas = []
+
     for nombre, busqueda in ATRIBUTOS.items():
         columna = buscar_columna(datos, busqueda)
+
         if columna is not None:
-            valor = puntuacion_atributo(datos[columna])
-            if valor is not None:
+            puntuacion = puntuacion_atributo(datos[columna])
+
+            if puntuacion is not None:
                 filas.append({
                     "Atributo": nombre,
-                    "Satisfacción (%)": valor,
+                    "Satisfacción (%)": puntuacion,
+                    "Estado": estado_semaforo(puntuacion),
                 })
+
     return pd.DataFrame(
-        filas, columns=["Atributo", "Satisfacción (%)"]
+        filas,
+        columns=["Atributo", "Satisfacción (%)", "Estado"],
     )
 
 
@@ -115,10 +138,11 @@ def cargar_encuestas():
     return consolidar_encuestas(token)
 
 
-st.markdown("# 🍲 CALDOS DORIS")
-st.markdown("## La experiencia que nos distingue")
+st.title("🍲 CALDOS DORIS")
+st.subheader("La experiencia que nos distingue")
 st.caption(
-    "Dashboard ejecutivo de satisfacción, servicio y experiencia del cliente"
+    "Dashboard ejecutivo de satisfacción, servicio "
+    "y experiencia del cliente"
 )
 
 try:
@@ -127,7 +151,7 @@ except Exception:
     datos = pd.DataFrame()
     estado_locales = {}
     st.warning(
-        "No fue posible actualizar los datos desde OneDrive. "
+        "No fue posible consultar OneDrive. "
         "Comprueba la autorización de Microsoft."
     )
 
@@ -153,11 +177,14 @@ if not datos.empty:
 
         if not fechas.empty:
             desde = st.sidebar.date_input(
-                "Desde", value=fechas.min()
+                "Desde",
+                value=fechas.min(),
             )
             hasta = st.sidebar.date_input(
-                "Hasta", value=fechas.max()
+                "Hasta",
+                value=fechas.max(),
             )
+
             if desde <= hasta:
                 datos = datos[
                     datos["_fecha"].between(desde, hasta)
@@ -172,8 +199,8 @@ if local != "Todos los locales" and not datos.empty:
 
 if datos.empty:
     st.info(
-        "No hay encuestas disponibles para los filtros seleccionados "
-        "o la conexión con OneDrive está pendiente."
+        "No hay encuestas disponibles para los filtros "
+        "seleccionados o la conexión está pendiente."
     )
     st.stop()
 
@@ -188,62 +215,86 @@ c1.metric(
     f"{nps:+.1f}" if nps is not None else "Sin datos",
 )
 c2.metric("Registros disponibles", len(datos))
-c3.metric(
-    "Locales con registros",
-    datos["Local"].nunique(),
-)
+c3.metric("Locales con registros", datos["Local"].nunique())
 
 st.caption(
-    "NPS = porcentaje de promotores (9–10) menos "
-    "porcentaje de detractores (0–6)."
+    "NPS: porcentaje de promotores (9–10) "
+    "menos porcentaje de detractores (0–6)."
 )
 
 st.divider()
 
 st.markdown("## Satisfacción por atributo")
 st.caption(
-    "Nota sobre 100 puntos: Muy bueno 100, Bueno 75, "
-    "Regular 50, Malo 25, Muy malo 0."
+    "Escala de 0 a 100: Muy bueno = 100, Bueno = 75, "
+    "Regular = 50, Malo = 25 y Muy malo = 0."
+)
+
+st.markdown(
+    "🔴 Menos de 60 %  |  "
+    "🟡 De 60 % a menos de 80 %  |  "
+    "🟢 80 % o más"
 )
 
 atributos_df = tabla_atributos(datos)
 
 if not atributos_df.empty:
     atributos_df = atributos_df.sort_values(
-        "Satisfacción (%)", ascending=True
+        "Satisfacción (%)",
+        ascending=True,
     )
+
     fig = px.bar(
         atributos_df,
         x="Satisfacción (%)",
         y="Atributo",
+        color="Estado",
         orientation="h",
         text="Satisfacción (%)",
-        range_x=[0, 100],
-        color_discrete_sequence=[TERRACOTA],
+        range_x=[0, 105],
+        color_discrete_map=COLORES_ESTADO,
+        category_orders={
+            "Estado": ["Rojo", "Amarillo", "Verde"]
+        },
     )
+
     fig.update_traces(
         texttemplate="%{text:.1f}%",
         textposition="outside",
         cliponaxis=False,
     )
+
     fig.update_layout(
         paper_bgcolor=CREMA,
         plot_bgcolor=CREMA,
-        xaxis_title="Satisfacción sobre 100",
+        xaxis_title="Satisfacción sobre 100 (%)",
         yaxis_title="",
+        legend_title_text="Estado",
         margin=dict(l=20, r=45, t=15, b=30),
     )
+
     st.plotly_chart(fig, use_container_width=True)
+
+    st.dataframe(
+        atributos_df.sort_values(
+            "Satisfacción (%)",
+            ascending=False,
+        ),
+        hide_index=True,
+        use_container_width=True,
+    )
 else:
-    st.info("No se encontraron columnas válidas de atributos.")
+    st.info("No se encontraron atributos con respuestas válidas.")
 
 st.divider()
 
 st.markdown("## Comparativo de locales")
 
 comparativo = []
+
 for codigo in LOCALES:
     grupo = datos[datos["Local"] == codigo]
+
     if not grupo.empty:
         comparativo.append({
             "Local": codigo,
@@ -253,8 +304,14 @@ for codigo in LOCALES:
 
 if comparativo:
     tabla_locales = pd.DataFrame(comparativo)
-    st.dataframe(tabla_locales, hide_index=True)
+    st.dataframe(
+        tabla_locales,
+        hide_index=True,
+        use_container_width=True,
+    )
+
     validos = tabla_locales.dropna(subset=["NPS"])
+
     if not validos.empty:
         fig_locales = px.bar(
             validos,
@@ -273,11 +330,17 @@ if comparativo:
 st.divider()
 
 st.markdown("## Ranking de mozos")
-st.caption("Participación medida por cantidad de encuestas.")
+st.caption("Cantidad de encuestas registradas por mozo.")
 
 mozos = ranking_mozos(datos)
+
 if not mozos.empty:
-    st.dataframe(mozos, hide_index=True)
+    st.dataframe(
+        mozos,
+        hide_index=True,
+        use_container_width=True,
+    )
+
     fig_mozos = px.bar(
         mozos.head(15).sort_values("Encuestas"),
         x="Encuestas",
@@ -287,21 +350,25 @@ if not mozos.empty:
     )
     st.plotly_chart(fig_mozos, use_container_width=True)
 else:
-    st.info(
-        "No se encontró la columna de mozos o no hay respuestas válidas."
-    )
+    st.info("No se encontraron registros válidos de mozos.")
 
 st.divider()
 
 st.markdown("## Insights de comentarios")
 st.caption(
     "Clasificación preliminar por palabras clave. "
-    "Requiere revisión cualitativa."
+    "Los resultados requieren revisión cualitativa."
 )
 
 comentarios = resumen_comentarios(datos)
+
 if not comentarios.empty:
-    st.dataframe(comentarios, hide_index=True)
+    st.dataframe(
+        comentarios,
+        hide_index=True,
+        use_container_width=True,
+    )
+
     fig_comentarios = px.bar(
         comentarios,
         x="Comentarios",
@@ -309,7 +376,10 @@ if not comentarios.empty:
         orientation="h",
         color_discrete_sequence=[CHOCOLATE],
     )
-    st.plotly_chart(fig_comentarios, use_container_width=True)
+    st.plotly_chart(
+        fig_comentarios,
+        use_container_width=True,
+    )
 else:
     st.info("No se encontraron comentarios clasificables.")
 
@@ -318,27 +388,39 @@ st.divider()
 st.markdown("## Anexo: encuestados y NPS por día")
 
 diario = encuestados_por_dia(datos)
+
 if not diario.empty:
     diario = diario.sort_values("Fecha")
-    st.dataframe(diario, hide_index=True)
 
-    fig_diario = px.line(
+    st.dataframe(
         diario,
-        x="Fecha",
-        y="NPS",
-        markers=True,
-        color_discrete_sequence=[TERRACOTA],
+        hide_index=True,
+        use_container_width=True,
     )
-    fig_diario.update_layout(
-        paper_bgcolor=CREMA,
-        plot_bgcolor=CREMA,
-    )
-    st.plotly_chart(fig_diario, use_container_width=True)
+
+    diario_nps = diario.dropna(subset=["NPS"])
+
+    if not diario_nps.empty:
+        fig_diario = px.line(
+            diario_nps,
+            x="Fecha",
+            y="NPS",
+            markers=True,
+            color_discrete_sequence=[TERRACOTA],
+        )
+        fig_diario.update_layout(
+            paper_bgcolor=CREMA,
+            plot_bgcolor=CREMA,
+        )
+        st.plotly_chart(
+            fig_diario,
+            use_container_width=True,
+        )
 else:
-    st.info("No se encontraron fechas válidas para el anexo diario.")
+    st.info("No se encontraron fechas válidas.")
 
 st.divider()
+
 st.caption(
-    "CALDOS DORIS | Experiencia del cliente | "
-    "Datos consultados desde OneDrive"
+    "CALDOS DORIS | Dashboard Ejecutivo de Experiencia del Cliente"
 )

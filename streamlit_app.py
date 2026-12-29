@@ -2,6 +2,9 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from autenticacion import obtener_token
+from onedrive import consolidar_encuestas
+from analisis import resumen_nps, resumen_atributos, ranking_mozos, encuestados_por_dia
 
 st.set_page_config(
     page_title="Caldos Doris | Dashboard Ejecutivo",
@@ -71,11 +74,24 @@ st.caption("NPS, satisfacción por atributos, comentarios y participación")
 
 # La conexión de lectura a OneDrive se configurará en el servidor.
 # No se publican respuestas de clientes ni credenciales en GitHub.
-if "datos" not in st.session_state:
-    st.session_state["datos"] = pd.DataFrame()
+@st.cache_data(ttl=3600, show_spinner=False)
+def cargar_encuestas():
+    token = obtener_token()
+    return consolidar_encuestas(token)
 
-df = st.session_state["datos"]
+try:
+    df, estado_locales = cargar_encuestas()
+    conexion_correcta = not df.empty
+except Exception:
+    df = pd.DataFrame()
+    estado_locales = {}
+    conexion_correcta = False
 
+if not conexion_correcta:
+    st.warning(
+        "Conexion de OneDrive pendiente de autorizacion. "
+        "Los resultados reales aun no estan disponibles."
+    )
 local = st.sidebar.selectbox(
     "Local",
     ["Todos los locales"] + LOCALES

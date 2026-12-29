@@ -574,7 +574,7 @@ for i, codigo in enumerate(LOCALES):
     grupo = vista[vista["Local"] == codigo]
     tabla_local = obtener_atributos(grupo)
 
-    with columnas_locales[i % 2\]:
+    with columnas_locales[i % 2]:
         st.markdown(f"#### Local {codigo}")
 
         if not tabla_local.empty:

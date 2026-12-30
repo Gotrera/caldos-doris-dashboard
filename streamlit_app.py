@@ -1,4 +1,5 @@
-from datetime import datetime
+
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import re
 import unicodedata
@@ -11,10 +12,14 @@ from autenticacion import obtener_token
 from onedrive import consolidar_encuestas
 from analisis import buscar_columna, resumen_nps, ranking_mozos
 
+
+# CONFIGURACION GENERAL
+
 st.set_page_config(
     page_title="Caldos Doris | Dashboard Ejecutivo",
     page_icon="🍲",
     layout="wide",
+    initial_sidebar_state="auto",
 )
 
 CREMA = "#FBF5EA"
@@ -23,6 +28,13 @@ MARRON = "#512918"
 TERRACOTA = "#C76A3B"
 
 LOCALES = ["L1", "L3", "L4", "L5"]
+
+COLORES_LOCALES = {
+    "L1": "#C76A3B",
+    "L3": "#512918",
+    "L4": "#D7A16B",
+    "L5": "#936047",
+}
 
 MESES = {
     1: "Enero", 2: "Febrero", 3: "Marzo",
@@ -48,12 +60,8 @@ SEMAFORO = {
     "Verde": "#16A34A",
 }
 
-COLORES_LOCALES = {
-    "L1": "#C76A3B",
-    "L3": "#512918",
-    "L4": "#D7A16B",
-    "L5": "#936047",
-}
+
+# ESTILO VISUAL Y MOVIL
 
 st.markdown("""
 <style>
@@ -76,9 +84,9 @@ div[data-testid="stMetric"] {
 }
 .hero {
     background-color: #35190F;
-    padding: 30px;
-    border-radius: 12px;
-    margin-bottom: 25px;
+    padding: 28px;
+    border-radius: 14px;
+    margin-bottom: 22px;
 }
 .hero h1 {
     color: #FBF5EA !important;
@@ -86,9 +94,31 @@ div[data-testid="stMetric"] {
 .hero p {
     color: #E7C6A5;
 }
+@media (max-width: 768px) {
+    .block-container {
+        padding: 1rem 0.75rem;
+    }
+    h1 {
+        font-size: 1.7rem !important;
+    }
+    h2 {
+        font-size: 1.35rem !important;
+    }
+    div[data-testid="stMetric"] {
+        padding: 12px;
+    }
+    .hero {
+        padding: 18px;
+    }
+    .hero h1 {
+        font-size: 1.55rem !important;
+    }
+}
 </style>
 """, unsafe_allow_html=True)
 
+
+# FUNCIONES AUXILIARES
 
 def normalizar(valor):
     texto = unicodedata.normalize("NFKD", str(valor))
@@ -116,15 +146,17 @@ def calcular_turno_y_fecha(local, fecha_hora):
         return "Noche", fecha.date()
 
     if minutos < 60:
-        return "Noche", (
-            fecha - pd.Timedelta(days=1)
-        ).date()
+        return (
+            "Noche",
+            (fecha - pd.Timedelta(days=1)).date()
+        )
 
     return "Fuera de turno", fecha.date()
 
 
 def nps_atributo(serie):
     respuestas = serie.dropna().map(normalizar)
+
     validas = respuestas[
         respuestas.isin((
             "muy bueno", "bueno", "regular",
@@ -136,10 +168,13 @@ def nps_atributo(serie):
         return None
 
     promotores = (validas == "muy bueno").sum()
-    detractores = validas.isin(("malo", "muy malo")).sum()
+    detractores = validas.isin(
+        ("malo", "muy malo")
+    ).sum()
 
     return round(
-        100 * (promotores - detractores) / len(validas), 1
+        100 * (promotores - detractores) / len(validas),
+        1
     )
 
 
@@ -168,7 +203,8 @@ def obtener_atributos(datos):
                 })
 
     return pd.DataFrame(
-        filas, columns=["Atributo", "NPS", "Estado"]
+        filas,
+        columns=["Atributo", "NPS", "Estado"]
     )
 
 
@@ -213,19 +249,16 @@ def lectura_atributos(tabla, nombre):
     menor = tabla.loc[tabla["NPS"].idxmin()]
     criticos = tabla[tabla["NPS"] < 60]
 
-    nombre_mejor = mejor["Atributo"]
-    valor_mejor = float(mejor["NPS"])
-    nombre_menor = menor["Atributo"]
-    valor_menor = float(menor["NPS"])
-
     return (
-        f"{nombre}: fortaleza en {nombre_mejor} "
-        f"({valor_mejor:.1f}). "
-        f"Prioridad en {nombre_menor} "
-        f"({valor_menor:.1f}). "
+        f"{nombre}: fortaleza en {mejor['Atributo']} "
+        f"({mejor['NPS'\]:.1f}). "
+        f"Prioridad en {menor['Atributo']} "
+        f"({menor['NPS'\]:.1f}). "
         f"{len(criticos)} atributos por debajo de 60."
     )
 
+
+# CLASIFICACION DE COMENTARIOS
 
 REGLAS = [
     ("Queja", "Demora", [
@@ -301,6 +334,8 @@ def clasificar_comentario(valor):
     return "Sin clasificar | Revisión necesaria"
 
 
+# CARGA DESDE ONEDRIVE
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def cargar_encuestas():
     token = obtener_token()
@@ -318,6 +353,16 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
+# ACTUALIZACION MANUAL
+
+if st.sidebar.button(
+    "🔄 Actualizar datos de OneDrive",
+    use_container_width=True
+):
+    cargar_encuestas.clear()
+    st.rerun()
+
+
 # DATOS
 
 try:
@@ -325,7 +370,7 @@ try:
 except Exception:
     st.error(
         "No fue posible consultar OneDrive. "
-        "Revisa la autorización."
+        "Revisa la autorización y la conexión."
     )
     st.stop()
 
@@ -335,10 +380,14 @@ if base.empty:
 
 base = base.copy()
 
-col_fecha = buscar_columna(base, "hora de finalizacion")
+col_fecha = buscar_columna(
+    base, "hora de finalizacion"
+)
 
 if col_fecha is None:
-    st.error("No se encontró la fecha de finalización.")
+    st.error(
+        "No se encontró la columna de fecha de finalización."
+    )
     st.stop()
 
 base["_fecha_hora"] = pd.to_datetime(
@@ -359,15 +408,18 @@ base["_fecha_operativa"] = resultados_turno.map(
     lambda x: x[1]
 )
 
-hoy = datetime.now(ZoneInfo("America/Lima")).date()
+hoy = datetime.now(
+    ZoneInfo("America/Lima")
+).date()
 
 
-# FILTROS
+# FILTROS EJECUTIVOS
 
 st.sidebar.markdown("## Filtros ejecutivos")
 
 local = st.sidebar.selectbox(
-    "Local", ["Todos los locales"] + LOCALES
+    "Local",
+    ["Todos los locales"] + LOCALES
 )
 
 turno = "Todos los turnos"
@@ -386,12 +438,33 @@ anios = sorted(
 )
 
 anio = st.sidebar.selectbox(
-    "Año", ["Todos los años"] + anios
+    "Año",
+    ["Todos los años"] + anios
 )
 
 mes = st.sidebar.selectbox(
-    "Mes", ["Todos los meses"] + list(MESES.values())
+    "Mes",
+    ["Todos los meses"] + list(MESES.values())
 )
+
+periodo = st.sidebar.selectbox(
+    "Período",
+    ["Últimos 7 días", "Hoy", "Ayer"],
+    index=0,
+)
+
+if periodo == "Hoy":
+    inicio = hoy
+    fin = hoy
+elif periodo == "Ayer":
+    inicio = hoy - timedelta(days=1)
+    fin = inicio
+else:
+    inicio = hoy - timedelta(days=6)
+    fin = hoy
+
+
+# APLICACION DE TODOS LOS FILTROS
 
 vista = base.copy()
 
@@ -420,6 +493,17 @@ if mes != "Todos los meses":
         )
     ]
 
+vista = vista[
+    vista["_fecha_operativa"].map(
+        lambda f: pd.notna(f) and inicio <= f <= fin
+    )
+].copy()
+
+st.caption(
+    f"Período seleccionado: {inicio:%d/%m/%Y} "
+    f"al {fin:%d/%m/%Y}"
+)
+
 
 # NPS PRINCIPAL
 
@@ -435,9 +519,12 @@ c1.metric(
 )
 
 c2.metric(
-    "Encuestas acumuladas del período",
+    "Encuestas del período",
     len(vista)
 )
+
+
+# NPS POR LOCAL
 
 st.markdown("### NPS por local")
 
@@ -457,7 +544,10 @@ for codigo in LOCALES:
 
 if nps_locales:
     tabla_nps = pd.DataFrame(nps_locales)
-    minimo = -100 if (tabla_nps["NPS"] < 0).any() else 0
+
+    minimo = (
+        -100 if (tabla_nps["NPS"] < 0).any() else 0
+    )
 
     fig_nps = px.bar(
         tabla_nps,
@@ -478,39 +568,146 @@ if nps_locales:
         plot_bgcolor=CREMA,
     )
 
-    st.plotly_chart(fig_nps, use_container_width=True)
+    st.plotly_chart(
+        fig_nps,
+        use_container_width=True
+    )
+else:
+    st.info("No hay datos de NPS para el período.")
 
 
-# PARTICIPACION DE HOY POR LOCAL Y TURNO
+# PARTICIPACION POR PERIODO
 
-st.markdown("## Encuestados de hoy por local y turno")
+st.divider()
+st.markdown("## Participación de encuestados por período")
 
-base_hoy = base[base["_fecha_operativa"] == hoy]
+if periodo == "Últimos 7 días":
+    fechas_grafico = pd.date_range(
+        start=inicio,
+        end=fin,
+        freq="D"
+    ).strftime("%Y-%m-%d").tolist()
+
+    resumen = (
+        vista.assign(
+            Fecha=vista["_fecha_operativa"].astype(str)
+        )
+        .groupby(["Fecha", "Local"])
+        .size()
+        .reset_index(name="Encuestas")
+    )
+
+    locales_grafico = (
+        [local] if local != "Todos los locales"
+        else LOCALES
+    )
+
+    indice = pd.MultiIndex.from_product(
+        [fechas_grafico, locales_grafico],
+        names=["Fecha", "Local"]
+    )
+
+    resumen = (
+        resumen.set_index(["Fecha", "Local"])
+        .reindex(indice, fill_value=0)
+        .reset_index()
+    )
+
+    fig_participacion = px.bar(
+        resumen,
+        x="Fecha",
+        y="Encuestas",
+        color="Local",
+        barmode="group",
+        category_orders={
+            "Fecha": fechas_grafico,
+            "Local": LOCALES
+        },
+        color_discrete_map=COLORES_LOCALES,
+    )
+
+else:
+    resumen = (
+        vista.groupby("Local")
+        .size()
+        .reindex(LOCALES, fill_value=0)
+        .reset_index(name="Encuestas")
+    )
+
+    if local != "Todos los locales":
+        resumen = resumen[
+            resumen["Local"] == local
+        ]
+
+    fig_participacion = px.bar(
+        resumen,
+        x="Local",
+        y="Encuestas",
+        color="Local",
+        text="Encuestas",
+        color_discrete_map=COLORES_LOCALES,
+    )
+
+    fig_participacion.update_traces(
+        textposition="outside"
+    )
+
+fig_participacion.update_layout(
+    paper_bgcolor=CREMA,
+    plot_bgcolor=CREMA,
+    xaxis_title="",
+    yaxis_title="Número de encuestas",
+    legend_title_text="Local",
+    margin=dict(l=10, r=10, t=20, b=35),
+)
+
+st.plotly_chart(
+    fig_participacion,
+    use_container_width=True,
+    config={"displayModeBar": False},
+)
+
+st.caption(
+    "Las barras representan encuestas registradas "
+    "según la fecha operativa y los filtros seleccionados."
+)
+
+
+# ENCUESTADOS POR LOCAL Y TURNO
+
+st.markdown("## Encuestados por local y turno")
 
 columnas = st.columns(4)
 
 for columna, codigo in zip(columnas, LOCALES):
-    datos_local = base_hoy[base_hoy["Local"] == codigo]
+    datos_local = vista[vista["Local"] == codigo]
 
     with columna:
         st.markdown("#### " + codigo)
 
         if codigo in ("L1", "L5"):
-            manana = int((datos_local["Turno"] == "Mañana").sum())
-            noche = int((datos_local["Turno"] == "Noche").sum())
+            manana = int(
+                (datos_local["Turno"] == "Mañana").sum()
+            )
+            noche = int(
+                (datos_local["Turno"] == "Noche").sum()
+            )
 
             st.metric("Mañana", manana)
             st.metric("Noche", noche)
             st.caption(
-                "Total de turnos: " + str(manana + noche)
+                f"Total de turnos: {manana + noche}"
             )
         else:
-            st.metric("Total diario", len(datos_local))
+            st.metric(
+                "Total del período",
+                len(datos_local)
+            )
 
 st.caption(
     "L1 y L5: mañana de 08:00 a 13:30; "
     "noche de 18:00 a 01:00 del día siguiente. "
-    "L3 y L4: total diario."
+    "L3 y L4: total del período."
 )
 
 
@@ -535,7 +732,14 @@ if not atributos.empty:
         grafico_atributos(atributos),
         use_container_width=True,
     )
-    st.info(lectura_atributos(atributos, "General"))
+    st.info(
+        lectura_atributos(atributos, "General")
+    )
+else:
+    st.info(
+        "No hay evaluaciones de atributos "
+        "en el período seleccionado."
+    )
 
 
 # DIAGNOSTICO POR LOCAL
@@ -554,7 +758,10 @@ for codigo in LOCALES:
             use_container_width=True,
             key="atributos_" + codigo,
         )
-        st.caption(lectura_atributos(tabla, codigo))
+
+        st.caption(
+            lectura_atributos(tabla, codigo)
+        )
     else:
         st.info("Sin datos para este local.")
 
@@ -582,7 +789,7 @@ if col_comentario is not None:
             .reset_index(name="Comentarios")
         )
 
-        fig = px.bar(
+        fig_comentarios = px.bar(
             conteos.sort_values("Comentarios"),
             x="Comentarios",
             y="Insight",
@@ -591,24 +798,36 @@ if col_comentario is not None:
             color_discrete_sequence=[MARRON],
         )
 
-        fig.update_layout(
+        fig_comentarios.update_layout(
             paper_bgcolor=CREMA,
             plot_bgcolor=CREMA,
             yaxis_title="",
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(
+            fig_comentarios,
+            use_container_width=True,
+        )
 
         pendientes = int(
-            (clasificados == "Sin clasificar | Revisión necesaria").sum()
+            (
+                clasificados ==
+                "Sin clasificar | Revisión necesaria"
+            ).sum()
         )
+
         if pendientes:
             st.caption(
                 f"{pendientes} comentarios requieren "
                 "revisión cualitativa."
             )
     else:
-        st.info("No hay comentarios clasificables.")
+        st.info(
+            "No hay comentarios clasificables "
+            "en el período."
+        )
+else:
+    st.info("No se encontró la columna de comentarios.")
 
 
 # RANKING DE MOZOS
@@ -634,7 +853,15 @@ if not mozos.empty:
         yaxis_title="",
     )
 
-    st.plotly_chart(fig_mozos, use_container_width=True)
+    st.plotly_chart(
+        fig_mozos,
+        use_container_width=True,
+    )
+else:
+    st.info(
+        "No hay información de mozos "
+        "para el período seleccionado."
+    )
 
 
 # ANEXO DIARIO
@@ -643,7 +870,7 @@ st.divider()
 st.markdown("## Anexo · Evolución diaria")
 
 diario = (
-    base.dropna(subset=["_fecha_operativa"])
+    vista.dropna(subset=["_fecha_operativa"])
     .groupby(["_fecha_operativa", "Local", "Turno"])
     .size()
     .reset_index(name="Encuestas")
@@ -668,7 +895,17 @@ if not diario.empty:
         yaxis_title="Encuestas",
     )
 
-    st.plotly_chart(fig_diario, use_container_width=True)
+    st.plotly_chart(
+        fig_diario,
+        use_container_width=True,
+    )
+else:
+    st.info(
+        "No hay encuestas en el período seleccionado."
+    )
+
+
+# PIE DE PAGINA
 
 st.divider()
 

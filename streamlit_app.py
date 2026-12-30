@@ -241,6 +241,8 @@ def grafico_atributos(tabla, altura=430):
     return fig
 
 
+# FUNCION CORREGIDA: SIN BARRAS INVERTIDAS
+
 def lectura_atributos(tabla, nombre):
     if tabla.empty:
         return "Sin datos suficientes."
@@ -249,11 +251,16 @@ def lectura_atributos(tabla, nombre):
     menor = tabla.loc[tabla["NPS"].idxmin()]
     criticos = tabla[tabla["NPS"] < 60]
 
+    nombre_mejor = mejor["Atributo"]
+    valor_mejor = float(mejor["NPS"])
+    nombre_menor = menor["Atributo"]
+    valor_menor = float(menor["NPS"])
+
     return (
-        f"{nombre}: fortaleza en {mejor['Atributo']} "
-        f"({mejor['NPS'\]:.1f}). "
-        f"Prioridad en {menor['Atributo']} "
-        f"({menor['NPS'\]:.1f}). "
+        f"{nombre}: fortaleza en {nombre_mejor} "
+        f"({valor_mejor:.1f}). "
+        f"Prioridad en {nombre_menor} "
+        f"({valor_menor:.1f}). "
         f"{len(criticos)} atributos por debajo de 60."
     )
 
@@ -367,11 +374,12 @@ if st.sidebar.button(
 
 try:
     base, estado_archivos = cargar_encuestas()
-except Exception:
+except Exception as error:
     st.error(
         "No fue posible consultar OneDrive. "
         "Revisa la autorización y la conexión."
     )
+    st.caption(f"Detalle técnico: {type(error).__name__}")
     st.stop()
 
 if base.empty:
